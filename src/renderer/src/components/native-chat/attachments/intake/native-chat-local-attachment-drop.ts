@@ -36,6 +36,10 @@ import {
   type NativeChatPendingAttachmentChips,
   type NativeChatReservedAttachment
 } from './native-chat-session-attachment-drop'
+import {
+  recordRemoteUploadOutcome,
+  remoteUploadRefusalCategory
+} from '@/diagnostics/telemetry/remote-outcome-telemetry'
 
 // Matches libuv's default pool per batch; main queues concurrent batches beyond its 8 active slots.
 const LOCAL_ATTACHMENT_INTAKE_CONCURRENCY = 4
@@ -208,6 +212,9 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         readable.push(outcome.entry)
       } else if (outcome.kind === 'refused') {
         refused.push(outcome.refusal)
+        if (owner.kind === 'runtime-session') {
+          recordRemoteUploadOutcome(false, remoteUploadRefusalCategory(outcome.refusal.kind))
+        }
         chips.drop(outcome.entry.chipId)
         releaseBrowserAttachmentFiles([outcome.entry.path])
       } else {

@@ -43,6 +43,7 @@ import {
 import { pairedRuntimeConnectionToken } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { sharedHostEnvironment } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { createHostRecoveryTracker } from '../../../telemetry/remote-outcome-rollup'
 
 const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
 
@@ -171,16 +172,16 @@ export function createRuntimeEnvironmentStatusOwner(
       ? answerRefusedPairing(environment, response)
       : response
   }
+  const isSharedHost =
+    !isTeammateViewOwner(environment.id) && Boolean(sharedHostEnvironment(environment.id))
+  const isWslHost = isWslHostRuntimeEnvironment(environment)
+  const observeRecovery = !isSharedHost && !isWslHost ? createHostRecoveryTracker() : null
   return new RuntimeHostStatusOwner({
     environmentId: environment.id,
     pairingRevision: environment.pairingRevision ?? environment.createdAt,
-    ...(!isTeammateViewOwner(environment.id) && sharedHostEnvironment(environment.id)
-      ? { sharedHost: true }
-      : {}),
+    ...(isSharedHost ? { sharedHost: true } : {}),
     // A WSL host is dialed over loopback, so a lost network never reads as its silence.
-    ...(isWslHostRuntimeEnvironment(environment)
-      ? { isUnanswered: () => isRuntimeEnvironmentUnanswered(environment.id) }
-      : {}),
+    ...(isWslHost ? { isUnanswered: () => isRuntimeEnvironmentUnanswered(environment.id) } : {}),
     // Each probe's outcome is evidence for whether the server's host is still there (#34089).
     request: async (signal) => {
       try {
@@ -224,6 +225,7 @@ export function createRuntimeEnvironmentStatusOwner(
       return capable && active
     },
     publish: (snapshot) => {
+      observeRecovery?.(snapshot)
       // Clear persisted installationId on refusal so a later desktop restart never advertises a revoked server.
       if (!clearedInstallationOnRefusal && isRuntimeHostPairingRefused({ snapshot })) {
         clearedInstallationOnRefusal = true

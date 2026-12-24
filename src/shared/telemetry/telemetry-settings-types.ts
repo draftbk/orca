@@ -2,6 +2,7 @@ import type { BrowserExtensionsBannerAssignment } from '../browser/extensions/br
 import type { AgentDashboardSurface } from './schemas/telemetry-agent-dashboard-event-schemas'
 import type { MilestoneInstallCohort } from './schemas/telemetry-protected-milestone-schemas'
 import type { AgentKind } from './schemas/telemetry-property-schemas'
+import type { RemoteOutcomeCounterKey } from './schemas/telemetry-remote-outcomes-event-schemas'
 
 export const TELEMETRY_INSTALL_ID_MAX_LENGTH = 64
 
@@ -63,6 +64,11 @@ export type TelemetrySettings = {
   pickerAccepts?: {
     day: number
     counts: [agentKind: AgentKind, itemKind: 'command' | 'skill', count: number][]
+  }
+  /** Fixed-cohort remote outcomes counted for one UTC day, sent once that day ends. */
+  remoteOutcomeRollup?: {
+    day: number
+    counts: Partial<Record<RemoteOutcomeCounterKey, number>>
   }
   /** UTC-day cursors written only after the SDK accepted the milestone capture; at most two writes a day. */
   protectedMilestones?: {

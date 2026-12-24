@@ -6,6 +6,16 @@ import type {
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { HostServerOnConnectResult } from './ssh-host-server-on-connect'
 import { classifyOrcadHostUnavailable } from '../../orcad/diagnostics/orcad-host-unavailable'
+import { SSH_HOST_SERVER_FAILURE_VALUES } from '../../../shared/telemetry/schemas/telemetry-ssh-host-server-event-schemas'
+import { isSshSessionStartFailure } from '../connection/ssh-session-start-failure'
+import { isSshSessionLimitError } from '../connection/ssh-session-limit-error'
+import { isSftpSessionClosedError } from '../file-transfer/ssh-file-transfer-abort'
+import {
+  isSshCommandExitError,
+  isSshExecTimeout,
+  isUnconfirmedSshCommandTermination
+} from '../remote-exec/remote-exec-command'
+import { readWindowsPreparationStep } from '../../managed-server/install/orcad-remote-windows-node'
 
 export type HostServerConnectEvent =
   | {
@@ -93,15 +103,50 @@ export function decidedEvent(
   }
 }
 
-function hostServerFailureCode(error: unknown): string | null {
-  const unavailable = classifyOrcadHostUnavailable(error)
-  if (unavailable) {
-    return unavailable
+const KNOWN_CODES: ReadonlySet<string> = new Set(
+  SSH_HOST_SERVER_FAILURE_VALUES.filter((c) => !c.endsWith('_unclassified') && c !== 'other')
+)
+const TOKEN_MAP: Record<string, string> = Object.fromEntries(
+  'permission_denied:EACCES,EPERM disk_full:ENOSPC,RemoteInstallOutOfSpaceError file_missing:ENOENT timeout:ETIMEDOUT cancelled:AbortError contact_lost:SshChannelOpenTimeoutError windows_launch_failed:OrcadWindowsLaunchFailedError launch_blocked:OrcadLaunchBlockedError tunnel_failed:PortForwardTornDownError readiness_failed:OrcadLaunchReadinessError,OrcadActiveReadinessError node_download_blocked:DesktopDownloadUnreachableError,NodeRuntimeUnreachableError,ReleaseMismatchError install_lock_failed:RemoteInstallLockBusyError,OrcadInstallTakenOverError,OrcadInstallHolderLostError,OrcadFenceLostError pairing_failed:OrcadManagedIdentityError,OrcadManagedPairingRejectedError,OrcadManagedPairingRepairFailedError'
+    .split(' ')
+    .flatMap((g) => {
+      const [code, names] = g.split(':')
+      return names.split(',').map((n) => [n, code])
+    })
+)
+
+export function hostServerFailureCode(error: unknown): string | null {
+  const chain: unknown[] = []
+  for (let cur: unknown = error; chain.length <= 4 && cur != null && !chain.includes(cur);) {
+    chain.push(cur)
+    cur = cur instanceof Error ? cur.cause : undefined
   }
-  if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
-    return error.code
+  for (const node of chain) {
+    if (isSshExecTimeout(node)) {
+      return 'ssh_exec_timeout'
+    }
+    const raw =
+      node && typeof node === 'object' && 'code' in node && typeof node.code === 'string'
+        ? node.code
+        : null
+    const norm = raw?.replace(/^orcad_/u, '')
+    if (norm && KNOWN_CODES.has(norm)) {
+      return norm
+    }
+    const lost = isSftpSessionClosedError(node) || isUnconfirmedSshCommandTermination(node)
+    const hit =
+      (raw && TOKEN_MAP[raw]) ||
+      classifyOrcadHostUnavailable(node) ||
+      (isSshSessionStartFailure(node) && 'ssh_session_start') ||
+      (isSshSessionLimitError(node) && 'ssh_session_limit') ||
+      (lost && 'contact_lost') ||
+      (node instanceof Error && TOKEN_MAP[node.name])
+    if (hit) {
+      return hit
+    }
   }
-  return null
+  const prep = chain.map(readWindowsPreparationStep).find(Boolean)
+  return prep ?? (chain.some(isSshCommandExitError) ? 'remote_command_failed' : null)
 }
 
 export type HostServerReport = (target: SshTarget, event: HostServerConnectEvent) => void

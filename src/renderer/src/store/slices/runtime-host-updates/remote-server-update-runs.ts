@@ -9,6 +9,7 @@ import {
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { createRemoteServerUpdateObserver } from '@/diagnostics/telemetry/remote-outcome-telemetry'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
@@ -186,17 +187,25 @@ export function createRemoteServerUpdateRuns(
           async (entry) => {
             let shown = queued.get(entry.environmentId)!
             const pastLiveTerminals = startOptions?.updateAnyway ? entry.updateAnyway : undefined
-            await runRemoteServerUpdate(
+            const observer = createRemoteServerUpdateObserver(
               entry,
-              createTransport(pairings, undefined, entry.runtimeId?.trim() || undefined),
-              (progress) => {
-                replaceOwnEntry(get, set, shown, progress)
-                shown = progress
-              },
-              {
-                ...(checkOptions ? { checkOptions } : {}),
-                ...(pastLiveTerminals ? { pastLiveTerminals } : {})
-              }
+              createTransport(pairings, undefined, entry.runtimeId?.trim() || undefined)
+            )
+            await observer.watch(
+              runRemoteServerUpdate(
+                entry,
+                observer.transport,
+                (progress) => {
+                  observer.noteProgress(progress)
+                  replaceOwnEntry(get, set, shown, progress)
+                  shown = progress
+                },
+                {
+                  ...(checkOptions ? { checkOptions } : {}),
+                  ...(pastLiveTerminals ? { pastLiveTerminals } : {})
+                }
+              ),
+              () => ownsEntry(get, shown)()
             )
           }
         )
