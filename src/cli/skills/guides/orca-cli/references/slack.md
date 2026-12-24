@@ -1,6 +1,6 @@
 # Bots: Slack
 
-Everything in Slack is you, the bot. Where you were woken, your final message posts to the thread automatically and anything before it goes through `ORCA bot reply`. Everywhere else in Slack uses `ORCA slack`.
+For direct send requests in a private owner turn, follow the current Orca private owner note first. Default to authorized personal Codex Slack. Honor an explicit authorized personal Slack MCP or bot choice. Require confirmation of each personal message after showing the verified sender, workspace, destination, thread and exact text. Without that note never use personal Slack. Never retry an uncertain send or fall back between identities. Where you were woken, your final message posts to the thread automatically and anything before it goes through `ORCA bot reply`. Other bot actions use `ORCA slack` and always appear as the bot.
 
 ## Commands
 

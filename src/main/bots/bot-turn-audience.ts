@@ -14,7 +14,7 @@ import type { BotLookAroundStore } from './bot-look-around-store'
 export type BotTurnTeammate = { accountId: string; name: string }
 
 export type BotTurnAudience =
-  | { kind: 'owner' }
+  | { kind: 'owner'; privateOrca?: true }
   /** People the owner shared the bot with, by Orca account, however they asked (in Orca, or from
    *  a Slack login linked to that account); one each, in account order. */
   | { kind: 'teammates'; people: readonly BotTurnTeammate[] }
@@ -134,6 +134,16 @@ export function createBotTurnAudience(
     }
     const record = readBotConversationActsFor(sources, root)
     const audience = botTurnAudienceOf(record?.actsFor)
+    if (
+      audience.kind === 'owner' &&
+      record?.actsFor.length === 1 &&
+      record.actsFor[0]?.kind === 'owner' &&
+      record.listHolder === undefined &&
+      record.automationId === undefined &&
+      record.triggeredBy === undefined
+    ) {
+      audience.privateOrca = true
+    }
     // Not recorded yet: a later turn reads it again.
     if (record) {
       known.set(root, audience)

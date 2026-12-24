@@ -10,6 +10,7 @@ import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from '.
 import type { BotTurnLists } from './bot-turn-lists'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn-audience'
+import { personalSlackEligible, PERSONAL_SLACK_NOTE } from './bot-personal-slack'
 import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from './bot-work-record'
@@ -17,6 +18,7 @@ import { botSessionCliCommand } from './bot-session-cli-command'
 import { botNeedsYouInChatNote, botUnansweredQuestionNote } from './bot-unanswered-question-note'
 
 export type BotTurnNoteSources = {
+  privateChat?: (sessionId: string) => boolean
   audience: (sessionId: string) => BotTurnAudience
   /** The agent the chat runs on, which quotes others' words its own way; undefined when unknown. */
   agent: (botId: string, sessionId: string) => BotAgent | undefined
@@ -118,6 +120,12 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         !automationRun && work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(needsYouSaid, sessionId, work.needsYou, cliCommand)
           : null
+      const slack =
+        process.env.ORCA_PERSONAL_SLACK !== '0' &&
+        personalSlackEligible(audience, agent, message) &&
+        sources.privateChat?.(sessionId) === true
+          ? PERSONAL_SLACK_NOTE
+          : null
       // Who asks: this message's typist when that isn't whom the chat is for, else the chat's person.
       const asker = botTurnAskerLine(
         audience,
@@ -143,11 +151,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
           ? lookAroundIdleItemFacts(lookItems, agent)
           : null
-      if (!unanswered && !needsYou && !idle && !lookFacts && !asker) {
+      if (!unanswered && !needsYou && !idle && !lookFacts && !asker && !slack) {
         return null
       }
       return {
-        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker]
+        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker, slack]
           .filter(Boolean)
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),

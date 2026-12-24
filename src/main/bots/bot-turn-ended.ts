@@ -1,3 +1,4 @@
+import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botGroupRoomOfSession } from './bot-group-runtime'
 import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
@@ -134,6 +135,9 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const bots = createBotLookupIndex(() => runtime.bots.list())
   const routeIdleItem = createBotIdleItemChatRouter()
   const notes = createBotTurnNotes({
+    privateChat: (sessionId) =>
+      !isBotGroupMemberSession(sessionId) &&
+      !runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId)),
     audience: createBotTurnAudience({
       getOrchestrationDb: () => runtime.getOrchestrationDb(),
       getExistingOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
