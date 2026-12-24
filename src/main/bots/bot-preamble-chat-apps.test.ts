@@ -11,7 +11,7 @@ import { botSessionInstructions } from './bot-session-instructions'
 import { TAKEN } from './bot-turn-rules.test-fixture'
 
 const SLACK_IDENTITY_LINE =
-  "- Slack is always you, the bot: `orca slack` (`find [--search '<words>' --workspace <name>]|read|post|react|edit`; correct a post with `slack edit <ref>`, never a second post; ask your owner if a place or workspace is ambiguous)."
+  "- Native Slack is always you, the bot: `orca slack` (`find [--search '<words>' --workspace <name>]|read|post|react|edit`; correct a post with `slack edit <ref>`, never a second post; ask your owner if a place or workspace is ambiguous)."
 const LARK_APP_LINE =
   '- Feishu / Lark, as yourself: `orca lark find`, `read`, `post`, `react` (`orca lark --help`; never use it in the waking thread — use `orca bot reply`).'
 const TELEGRAM_APP_LINE =
